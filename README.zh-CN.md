@@ -1,35 +1,25 @@
 # ContractGuard
 
-**从 API 契约变更，追踪到调用代码和已有测试。**
+**找出 OpenAPI 变更会影响哪些 TypeScript 调用方，并在应用补丁前验证迁移方案。**
 
-[English](README.md) · [完整使用文档](docs/v2.0-user-guide.md) · [2.0 发布说明](docs/releases/v2.0.0.zh-CN.md)
+[English](README.md) · [使用指南](docs/v2.0-user-guide.md) · [发布说明](docs/releases/v2.0.0.zh-CN.md)
 
 [![CI](https://github.com/Reizen721/ContractGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/Reizen721/ContractGuard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Reizen721/ContractGuard)](https://github.com/Reizen721/ContractGuard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13-43853d.svg)](package.json)
 
-ContractGuard 是本地运行的 OpenAPI 兼容性审查工作台、神经符号反例精化（CEGAR）自修复 Agent 与 MCP 插件。它将 OpenAPI 3.0/3.1 差异分析、跨文件 `ts.TypeChecker` 程序切片、符号 AST 重写与大模型混合补丁合成，以及断网四门验证沙箱（严格类型检查、回归单测、出站请求契约校验与差分对抗见证 Fuzzing）组织为可追溯的审查记录，支持通过网页、CLI 或支持 MCP 的 Coding Agent 调用。
+ContractGuard 是本地运行的 OpenAPI 3.0/3.1 兼容性审查工作台。它比较已发布契约与候选契约，定位受影响的 TypeScript 调用代码，并记录哪些测试或输入触发失败。可通过网页、CLI 或支持 MCP 的编程 Agent 使用。契约对比、固定流程审查和符号修复均可在无模型的情况下运行。
 
-可选的大模型负责规划检查和解释证据；检查结果与发布门禁由确定性逻辑决定。
-
-![ContractGuard 2.0 工作台中的基线与候选契约输入](docs/assets/v2.0-workbench.png)
-
-## 一次审查解决哪些问题
-
-| 你要确认的问题 | 可以检查的证据 |
+| 使用场景 | 可查看的证据 |
 | --- | --- |
-| API 契约具体变了什么？ | 原生方向性规则、官方 oasdiff 检查、契约位置和未覆盖范围 |
-| 哪些已提供的调用代码依赖这些变化？ | TypeScript 调用位置、字段访问、源码指纹和有限响应重放 |
-| 候选版本会让项目已有测试失败吗？ | 注册的 Node/Vitest 测试在基线与候选副本上的实际执行结果 |
-| 提议的迁移能否解决问题？ | 显式字段重命名 diff、调用方复核，以及适用时的补丁测试 |
-| 以后如何复查决定？ | 网页与 MCP 共用的记录 ID、证据引用、历史和报告导出 |
+| **对比契约** | 从基线到候选版本的差异、破坏性变更、契约位置和覆盖缺口。Agent 审查可结合原生规则和固定版本的官方 oasdiff。 |
+| **审查已有项目** | 调用位置、响应重放结果，以及已注册项目在基线、候选和补丁副本上运行已有 Node/Vitest 测试的结果。 |
+| **验证调用方补丁** | 供审阅的统一 diff、四项验证结果，以及推动每轮修改的反例。 |
 
-内置订单示例把 `customerName` 改为 `displayName`：读取客户名称的调用失败，读取订单编号的调用仍正常。ContractGuard 根据明确提供的重命名映射生成候选补丁，并让同一组已有测试分别运行于基线、候选和补丁副本。补丁通过后，原来的 API 兼容风险仍然保留。
+## 快速开始
 
-## 本地开始
-
-需要 **Node.js 22.13 及以上**、**pnpm 11.19.0**。没有 pnpm 时先运行 `npm install --global pnpm@11.19.0`。Windows PowerShell 若禁止运行 `.ps1` 脚本，可以使用 `npm.cmd`、`pnpm.cmd`。
+需要 **Node.js 22.13 及以上**和 **pnpm 11.19.0**。可用 `npm install --global pnpm@11.19.0` 安装 pnpm。若 PowerShell 限制脚本执行，可使用 `npm.cmd` 和 `pnpm.cmd`。
 
 ```bash
 git clone https://github.com/Reizen721/ContractGuard.git
@@ -37,109 +27,71 @@ cd ContractGuard
 pnpm install --frozen-lockfile
 pnpm engine:install
 pnpm build
-pnpm start
+pnpm contractguard cegar --preset preset-nested-nullable
 ```
 
-打开 **http://127.0.0.1:8080**。普通契约分析和 workflow 审查不需要模型账号。`engine:install` 下载固定版本的官方 oasdiff；安装后，本地检查直接使用该二进制。
+示例把订单字段 `reviewerName` 迁移到 `reviewer.name`，并允许 `reviewer` 为空。第一轮补丁通过已有测试，但遇到 `reviewer: null` 便报错。第二轮加入空值保护，通过全部四项检查。报告会展示反例和通过验证的 diff，原始契约的发布门禁仍为 `blocked`。
 
-Windows 也可以用启动器完成安装与启动：
+运行 `pnpm start` 后，打开 [127.0.0.1:8080](http://127.0.0.1:8080)。进入 **自修复 Agent** 可运行同一预设，使用页面上的语言按钮可在简体中文和英文之间切换。Windows 下也可运行 `.\start-contractguard.bat --install --no-ai`，一次完成依赖和固定版本 oasdiff 的安装、构建与启动。
 
-```powershell
-.\start-contractguard.bat --install --no-ai
-```
+![ContractGuard 网页工作台中的基线与候选契约输入](docs/assets/v2.0-workbench.png)
 
-体验完整调用方迁移流程时，先按 `Ctrl+C` 停止服务，再加载内置项目注册表：
+## 用已有测试复现回归
 
-```powershell
-.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai
-```
-
-在 Agent 工作区选择 **订单字段迁移与已有测试**（`orders-migration`），运行 **workflow** 审查，查看契约问题、调用方迁移和三阶段测试。预期结果为 **2 项通过 → 1 项通过 / 1 项失败 → 2 项通过**。这是刻意包含破坏性变更的示例，因此最终门禁仍为阻断。
-
-macOS/Linux 使用同一注册表：
+内置项目 `orders-migration` 把 `customerName` 改为 `displayName`，使用显式字段映射，并在项目的三个副本上运行同一组测试。
 
 ```bash
-CONTRACTGUARD_PROJECT_CONFIG="$PWD/fixtures/project-tests/demo-registry.json" pnpm start
+pnpm contractguard review-project orders-migration --registry fixtures/project-tests/demo-registry.json --format markdown --fail-on never
 ```
 
-## 接入 Agent
+| 测试阶段 | 预期结果 |
+| --- | --- |
+| 基线 | 2 项通过 |
+| 候选 | 1 项通过，1 项失败 |
+| 补丁 | 2 项通过 |
 
-保持服务运行，在另一个终端生成插件与配置：
+在网页中体验时，将 `CONTRACTGUARD_PROJECT_CONFIG` 设为 `fixtures/project-tests/demo-registry.json` 后重启服务。Windows 可用 `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai`。在 **Agent 审查**中选择 `orders-migration`，以 **Workflow** 模式运行。参见[项目注册说明](docs/v1.8-project-agent.md)。
 
-```bash
-pnpm plugin:prepare
-```
+## 调用方补丁如何验证
 
-`.tools/agent-plugin/` 包含可移动插件、本地 marketplace，以及 Codex、Antigravity、DeepSeek Harness 和通用 MCP 客户端的配置片段。接入方式是 **本地 stdio + Node.js + 已启动的 HTTP 服务**，不提供托管的远程 MCP 地址。
+反例引导的抽象精化（CEGAR）在多文件 TypeScript 程序中追踪受影响的字段，生成候选补丁，再根据失败证据指导下一轮修改。它会构造候选契约允许的边界输入，例如缺失字段、空数组、空值或新增枚举值。
 
-安装了 Codex CLI 时，`pnpm plugin:prepare --codex` 可以直接注册 MCP 服务。其他宿主请合并生成的配置片段并重新加载工具。API 使用其他端口时，运行 `pnpm plugin:prepare --api-url http://127.0.0.1:18083`。密钥留在服务进程，不放进插件配置。
+| 验证项 | 可查看的证据 |
+| --- | --- |
+| TypeScript 类型检查 | 针对所提供调用方源码的严格类型检查结果 |
+| 已有行为 | 所提供的 `node --test` 测试结果 |
+| 出站请求 | 捕获的请求与候选契约的校验结果 |
+| 边界输入 | 生成的反例在调用方入口上的重放结果 |
 
-注册内置项目后，可以向 Agent 输入：
+补丁以 diff 形式供审阅。验证结论适用于所提供的文件、测试和生成的输入。即使调用方补丁通过验证，报告仍保留原始契约的发布判定。
 
-> 使用 ContractGuard 列出可用项目，以 workflow 模式审查 orders-migration，并等待完成。引用证据 ID 解释契约风险、受影响调用方和基线/候选/补丁测试结果。展示迁移建议，不修改我的源文件。
-
-共 **19 个 MCP 工具**，覆盖契约分析、AI 风险解读、项目发现、发布审查、多轮 CEGAR 自修复（`contractguard_run_cegar` / `get_cegar_run` / `list_cegar_runs` / `export_cegar_run`）、轻量 AST 重放、取消与分块报告导出。连接同一个服务地址时，网页和 MCP 看到相同记录。详见[宿主接入说明](docs/v2.0-user-guide.md#6-在-codexantigravity-或其他-agent-中使用)。
-
-## 配置 DeepSeek 自主编排
-
-首次在 Windows 配置：
-
-```powershell
-Copy-Item .\config\llm-providers.example.json .\config\llm-providers.local.json
-.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json
-```
-
-在启动器的**本地隐藏输入提示**中填写 Key。密钥仅供该进程使用，不写入 JSON。升级时保留已有本地配置。示例选择 `deepseek-cloud` 档案，请确认其中的模型 ID 对你的账号可用。
-
-**LLM** 模式允许模型选择白名单检查并生成关联证据的建议；**workflow** 模式执行固定检查，无需模型。单次分析中的 **AI 解读** 只解释已完成的结果，与 Agent 审查是两个入口。云端调用按服务商规则计费。详见[配置与数据边界](docs/v2.0-user-guide.md#5-配置-deepseek)。
+用 `pnpm benchmark:cegar` 可复现内置 ContractBench 的 24 个用例。参见[基准报告](benchmarks/contractbench/REPORT.md)与 [CEGAR 架构](docs/CEGAR_AGENT_ARCHITECTURE.md)。
 
 ## 命令行与 CI
 
 ```bash
-# 快速查看契约示例
 pnpm demo
-
-# CI 门禁：发现 breaking 时退出码为 2
 pnpm contractguard compare fixtures/petstore-v1.yaml fixtures/petstore-v2-breaking.yaml --format markdown --output contractguard-report.md --fail-on breaking
-
-# 本地多文件契约
-pnpm contractguard compare fixtures/multifile/baseline/openapi.yaml fixtures/multifile/candidate/openapi.yaml --bundle --fail-on never
-
-# 原生规则、调用方证据与项目已有测试
-pnpm contractguard review-project orders-migration --registry fixtures/project-tests/demo-registry.json --format json --fail-on never
-
-# 官方引擎 CLI 透传
-pnpm contractguard oasdiff --help
 ```
 
-`compare` 和 `review-project` 是本地 CLI 流程，并非完整内置 Agent 检查序列。组合两个契约引擎可使用网页/MCP 审查，或 CLI 的 `agent` 命令。CLI 独立创建的记录不会自动进入 HTTP 服务的共用历史。
+上述 CI 命令发现破坏性变更时会返回退出码 **2**。本地多文件契约可加 `--bundle`，需要组合两个契约引擎时可使用 `agent` 命令。参见 [GitHub Actions 示例](examples/github-actions-contractguard.yml)与[引擎能力说明](docs/oasdiff-capabilities.md)。
 
-## 能力边界
+## 通过 MCP 接入编程 Agent
 
-- 原生规范化面向 OpenAPI **3.0/3.1**，支持有界的本地多文件契约；不会抓取远程引用。未支持语义会显示为覆盖不完整或结论不确定。
-- 调用方分析使用有限 TypeScript 解释器，不执行任意提交源码、不发送真实 API 请求。未知 SDK 和不支持的语法需要复核。
-- 项目测试在临时源码副本中通过固定 runner 执行可信的 Node.js 代码，并限制时间和输出。**这不是操作系统沙箱。** 只注册你信任的项目和依赖；选定测试通过不代表全部调用方兼容。
-- 迁移建议覆盖明确支持的字段重命名，不会独立修复任意应用，也不会修改原项目。
-- 模型建议需要审阅。证据引用校验能确认引用存在，不能证明每一句自然语言建议都正确。
+保持本地服务运行，再执行 `pnpm plugin:prepare`，插件和客户端配置会生成到 `.tools/agent-plugin/`。已安装 Codex CLI 时，可用 `pnpm plugin:prepare --codex` 注册。若服务使用其他端口，可加 `--api-url http://127.0.0.1:18083`。MCP 使用本地 stdio，连接同一服务的网页和 MCP 客户端可以查看同一批已保存报告。参见 [MCP 与模型配置指南](docs/v2.0-user-guide.md)。
 
-集成的上游引擎为固定版本 **官方 oasdiff 1.35.0**；原生规则、调用方证据、测试编排、持久化和 MCP 接入由 ContractGuard 实现。参见[能力边界](docs/oasdiff-capabilities.md)与[第三方声明](THIRD_PARTY_NOTICES.md)。
+可用下方提示词调用 `contractguard_run_cegar`，再用 `contractguard_get_cegar_run` 查看各轮记录与补丁，或用 `contractguard_export_cegar_run` 导出完整报告。
 
-## 文档与验证
+> 以 symbolic 模式运行 ContractGuard 的 `preset-nested-nullable` 预设，展示第一轮反例、四项检查结果和最终 diff。保留源文件原样。
 
-| 需要做什么 | 文档 |
-| --- | --- |
-| 安装、示例、接入项目、配置 AI 和 MCP | [2.0 完整使用指南](docs/v2.0-user-guide.md) |
-| 查看发布与升级说明 | [中文](docs/releases/v2.0.0.zh-CN.md) · [English](docs/releases/v2.0.0.en.md) · [变更记录](CHANGELOG.md) |
-| 开发或对接接口 | [HTTP API](docs/api-reference.md) · [系统架构](docs/architecture.md) · [开发指南](docs/development.md) |
-| 查看规则和实现范围 | [原生规则](docs/compatibility-rules.md) · [调用方迁移](docs/v1.7-caller-migration.md) · [项目测试](docs/v1.8-project-agent.md) |
-| 复查验证证据 | [2.0 验证](docs/v2.0-verification.md) · [历史记录](docs/verification.md) · [公开项目对照](docs/v1.8-benchmark.md) · [上一版本真实 DeepSeek 验收](docs/v1.8-deepseek-acceptance.md) |
-| 神经符号 CEGAR Agent 与基准集 | [CEGAR 架构说明](docs/CEGAR_AGENT_ARCHITECTURE.md) · [ContractBench 报告](benchmarks/contractbench/REPORT.md) |
-| 检查交付内容 | [交付清单](docs/delivery-checklist.md) |
+**Workflow** 审查和 **symbolic** 修复在本地执行。可选的模型模式与 AI 报告解读使用已配置的模型服务，例如 DeepSeek。API 密钥留在服务进程中。参见[模型配置](docs/v2.0-user-guide.md#5-配置-deepseek)。
 
-`pnpm check` 包含构建、类型检查、自动化测试和跨入口回归；真实 DeepSeek 验收需要显式运行，不属于默认无模型测试。历史验证按照实际测试版本标注。
+## 能力范围与文档
 
-OpenAPI 用于描述 HTTP API 的路径、参数、请求和响应。官方规范：[总入口](https://spec.openapis.org/oas/)、[3.0.4](https://spec.openapis.org/oas/v3.0.4.html)、[3.1.2](https://spec.openapis.org/oas/v3.1.2.html)。
+- 契约对比支持解析指定范围内的本地引用，并报告覆盖缺口。参见[兼容性规则](docs/compatibility-rules.md)。
+- AST 重放使用响应样例解释支持范围内的 TypeScript。已注册的项目测试与 CEGAR 验证会在临时副本中执行代码，请使用可信的源码与依赖。CEGAR 在 Node 层拦截支持的 HTTP 请求，进程隔离也在 Node 层实现。参见[调用方重放](docs/v1.7-caller-migration.md)与 [CEGAR 验证器](docs/CEGAR_AGENT_ARCHITECTURE.md)。
+- `pnpm check` 运行构建、类型检查、测试和回归。参见 [2.0 验证记录](docs/v2.0-verification.md)、[HTTP API](docs/api-reference.md)、[开发指南](docs/development.md)和[变更记录](CHANGELOG.md)。
 
 ## 许可
 
-[MIT](LICENSE)。第三方组件保留各自许可，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[MIT](LICENSE)。官方 oasdiff 1.35.0 等依赖的许可见[第三方声明](THIRD_PARTY_NOTICES.md)。

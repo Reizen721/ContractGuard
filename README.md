@@ -1,35 +1,25 @@
 # ContractGuard
 
-**Follow an API change from its contract to the code that consumes it.**
+**See which TypeScript callers an OpenAPI change can break, then verify a migration before applying it.**
 
-[简体中文](README.zh-CN.md) · [User guide / 使用文档](docs/v2.0-user-guide.md) · [2.0 release notes](docs/releases/v2.0.0.en.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/v2.0-user-guide.md) · [Release notes](docs/releases/v2.0.0.en.md)
 
 [![CI](https://github.com/Reizen721/ContractGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/Reizen721/ContractGuard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Reizen721/ContractGuard)](https://github.com/Reizen721/ContractGuard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13-43853d.svg)](package.json)
 
-ContractGuard is a local OpenAPI compatibility workbench, Neuro-Symbolic CEGAR caller self-repair agent, and MCP plugin. It combines OpenAPI 3.0/3.1 diffing, inter-procedural `ts.TypeChecker` program slicing, hybrid AST/LLM patch synthesis, and an airgapped 4-gate verification sandbox (strict typechecking, unit tests, outbound request contracts, and differential adversarial witness fuzzing) in saved, auditable records. Use it in a browser, from the CLI, or through an MCP-capable Coding Agent.
+ContractGuard is a local workbench for reviewing OpenAPI 3.0/3.1 changes. Compare the released and proposed contracts, trace findings to TypeScript callsites, and inspect which tests or inputs fail. Use the web workbench, the CLI, or a coding agent over MCP. Contract comparison, fixed workflow reviews, and symbolic repair run without a model.
 
-An optional LLM can plan the review and explain findings. Checks and the release gate remain deterministic.
-
-![ContractGuard 2.0 workbench with baseline and candidate contract inputs](docs/assets/v2.0-workbench.png)
-
-## What a review answers
-
-| Question | Evidence you can inspect |
+| Start here | What you get |
 | --- | --- |
-| What changed in the API contract? | Directional native rules, official oasdiff checks, contract locations and coverage limitations |
-| Which supplied callers rely on it? | TypeScript callsites, field accesses, source fingerprints and bounded response replay |
-| Does the candidate break the selected project tests? | Baseline and candidate runs of registered Node/Vitest test files |
-| Does a proposed migration help? | Explicit field-rename diffs, caller re-verification and a patched test run when applicable |
-| Can we revisit this decision? | Saved review IDs, linked evidence, history and reports shared by Web and MCP |
+| **Compare contracts** | A directional diff with breaking changes, source locations, and coverage gaps. Agent reviews can combine ContractGuard's native rules with pinned official oasdiff checks. |
+| **Review an existing project** | Caller locations, response replay, and, for registered projects, existing Node/Vitest test results from baseline, candidate, and patched copies. |
+| **Verify a caller patch** | A unified diff, evidence from four verification gates, and the counterexamples that drove each repair round. |
 
-The included orders example changes `customerName` to `displayName`. One caller fails while an identifier lookup still works. ContractGuard proposes the explicitly supplied rename and runs the same existing tests against baseline, candidate and patched copies. A passing patch does **not** erase the original API compatibility risk.
+## Quick start
 
-## Start locally
-
-Requirements: **Node.js 22.13+** and **pnpm 11.19.0**. If pnpm is missing, run `npm install --global pnpm@11.19.0`. On Windows, use `npm.cmd` / `pnpm.cmd` if PowerShell blocks the corresponding `.ps1` script.
+Use **Node.js 22.13+** and **pnpm 11.19.0**. Install pnpm with `npm install --global pnpm@11.19.0` if needed. In PowerShell, `npm.cmd` and `pnpm.cmd` also work if script execution is restricted.
 
 ```bash
 git clone https://github.com/Reizen721/ContractGuard.git
@@ -37,113 +27,71 @@ cd ContractGuard
 pnpm install --frozen-lockfile
 pnpm engine:install
 pnpm build
-pnpm start
+pnpm contractguard cegar --preset preset-nested-nullable
 ```
 
-Open **http://127.0.0.1:8080**. Contract analysis and workflow reviews need no model account. `engine:install` downloads the pinned official oasdiff binary; subsequent local checks use that installed binary.
+The preset changes a flat order field from `reviewerName` to `reviewer.name` and allows `reviewer` to be null. The first patch passes the existing test but crashes on `reviewer: null`. The second round adds a null guard and passes all four checks. The report shows the counterexample and the verified diff. The original contract release gate stays `blocked`.
 
-On Windows, installation and startup are also available through:
+To run the web workbench, use `pnpm start` and open [127.0.0.1:8080](http://127.0.0.1:8080). Choose **Self-Repair Agent** to run the same preset. Use the language switcher to change between English and Simplified Chinese. On Windows, `.\start-contractguard.bat --install --no-ai` installs dependencies and the pinned oasdiff binary, builds the project, and starts the service.
 
-```powershell
-.\start-contractguard.bat --install --no-ai
-```
+![ContractGuard web workbench with baseline and candidate OpenAPI inputs](docs/assets/v2.0-workbench.png)
 
-For a complete caller-migration demo, stop the server with `Ctrl+C`, then load the supplied project registry:
+## See an existing test regress
 
-```powershell
-.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai
-```
-
-In the Agent workspace, select **订单字段迁移与已有测试** (`orders-migration`) and run a **workflow** review. Inspect contract findings, caller migration and three test phases. Expected test results: **2 passed → 1 passed / 1 failed → 2 passed**. This deliberately breaking example retains a blocked gate.
-
-On macOS/Linux, start the same demo with:
+The `orders-migration` example renames `customerName` to `displayName`. It uses an explicit field mapping and runs the same two existing tests across three copies of the project.
 
 ```bash
-CONTRACTGUARD_PROJECT_CONFIG="$PWD/fixtures/project-tests/demo-registry.json" pnpm start
+pnpm contractguard review-project orders-migration --registry fixtures/project-tests/demo-registry.json --format markdown --fail-on never
 ```
 
-## Use it in an agent
+| Test phase | Expected result |
+| --- | --- |
+| Baseline | 2 passed |
+| Candidate | 1 passed, 1 failed |
+| Patched | 2 passed |
 
-Keep the service running, then generate the plugin and client configuration:
+To run this in the browser, restart the service with `CONTRACTGUARD_PROJECT_CONFIG` set to `fixtures/project-tests/demo-registry.json`. On Windows, use `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai`. Open **Agent Review**, select `orders-migration`, and run in **Workflow** mode. See the [project registration guide](docs/v1.8-project-agent.md).
 
-```bash
-pnpm plugin:prepare
-```
+## How caller repair is verified
 
-`.tools/agent-plugin/` contains a portable plugin, local marketplace and configuration fragments for Codex, Antigravity, DeepSeek Harness and generic MCP clients. The transport is **local stdio** using Node.js and the existing HTTP service; this is not a hosted remote MCP endpoint.
+Counterexample-guided abstraction refinement (CEGAR) follows affected fields through a multi-file TypeScript program, proposes a patch, and uses failing evidence to guide the next round. It can synthesize boundary inputs that the new contract allows, such as missing fields, empty arrays, nullable values, and new enum variants.
 
-With Codex CLI installed, `pnpm plugin:prepare --codex` registers the MCP server. For other hosts, merge the generated fragment with existing settings and reload the host. For a different service port, use `pnpm plugin:prepare --api-url http://127.0.0.1:18083`. Keys stay in the service process, outside plugin configuration.
+| Gate | Evidence |
+| --- | --- |
+| TypeScript | Strict type checking across the supplied caller files |
+| Existing behavior | Results from the supplied `node --test` suite |
+| Outbound requests | Captured requests checked against the candidate contract |
+| Boundary inputs | Results from replaying generated counterexamples against caller entry points |
 
-Try this after registering the demo:
+Patches are returned as diffs for review. Verification applies to the supplied files, tests, and generated inputs. The provider's original release verdict remains visible even when a caller patch passes.
 
-> Use ContractGuard to list projects, then review `orders-migration` in workflow mode. Wait for completion. Explain the contract risks, affected callers and baseline/candidate/patched test results with evidence IDs. Show the proposed migration without modifying my source files.
-
-The **19 MCP tools** cover static compatibility analysis, AI risk explanation, project discovery, release reviews, multi-round CEGAR caller self-repair (`contractguard_run_cegar` / `get_cegar_run` / `list_cegar_runs` / `export_cegar_run`), lightweight AST replay, cancellation, and chunked report export. Web and MCP share records when connected to the same service. See the [host installation guide](docs/v2.0-user-guide.md#6-在-codexantigravity-或其他-agent-中使用).
-
-## Optional DeepSeek planning
-
-For first-time Windows configuration:
-
-```powershell
-Copy-Item .\config\llm-providers.example.json .\config\llm-providers.local.json
-.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json
-```
-
-Enter your key at the **hidden local terminal prompt**. It is used by the process, not saved in JSON. Preserve an existing local profile when upgrading. The example selects `deepseek-cloud`; verify its model ID is available to your account.
-
-**LLM** mode lets the model select permitted checks and synthesize evidence-linked advice. **Workflow** uses a fixed model-free sequence. The separate **AI explanation** action interprets a completed analysis; it does not run an Agent review. Cloud calls incur normal provider charges. See [configuration and data boundaries](docs/v2.0-user-guide.md#5-配置-deepseek).
+Reproduce the included 24-case ContractBench evaluation with `pnpm benchmark:cegar`. See the [benchmark report](benchmarks/contractbench/REPORT.md) and [CEGAR architecture](docs/CEGAR_AGENT_ARCHITECTURE.md).
 
 ## CLI and CI
 
 ```bash
-# Quick contract example
 pnpm demo
-
-# CI gate: exit 2 when breaking changes are found
 pnpm contractguard compare fixtures/petstore-v1.yaml fixtures/petstore-v2-breaking.yaml --format markdown --output contractguard-report.md --fail-on breaking
-
-# Local multi-file contracts
-pnpm contractguard compare fixtures/multifile/baseline/openapi.yaml fixtures/multifile/candidate/openapi.yaml --bundle --fail-on never
-
-# Native rules, caller evidence and existing project tests
-pnpm contractguard review-project orders-migration --registry fixtures/project-tests/demo-registry.json --format json --fail-on never
-
-# Multi-round Neuro-Symbolic CEGAR caller self-repair & 24-case benchmark
-pnpm contractguard cegar --preset preset-nested-nullable
-pnpm benchmark:cegar
-
-# Official engine CLI passthrough
-pnpm contractguard oasdiff --help
 ```
 
-`compare` and `review-project` are local CLI workflows, not the complete built-in Agent sequence. Use the Agent workspace/MCP review or CLI `agent` command to combine both engines. CLI-created records do not automatically enter the HTTP service's history.
+The CI example exits with code **2** when it finds breaking changes. Use `--bundle` for local multi-file contracts or the `agent` command for a review that combines both contract engines. See the [GitHub Actions example](examples/github-actions-contractguard.yml) and [engine capabilities](docs/oasdiff-capabilities.md).
 
-## Scope and trust
+## Connect a coding agent over MCP
 
-- Native normalization targets OpenAPI **3.0/3.1**, including bounded local multi-file bundles. Remote references are not fetched. Unsupported semantics remain visible as partial coverage or inconclusive evidence.
-- Caller analysis uses a bounded TypeScript interpreter, without executing arbitrary submitted source or making live API requests. Unknown SDKs and unsupported syntax need review.
-- Project tests execute trusted Node.js code in temporary source copies with fixed runners and limits. **This is not an OS sandbox.** Register projects and dependencies you trust; passing selected tests does not prove all consumers compatible.
-- Migration proposals cover explicit supported field renames. ContractGuard does not repair arbitrary applications or edit the original project.
-- Model advice needs review. Evidence-reference validation confirms references exist, not that every natural-language recommendation is correct.
+Keep the local service running, then run `pnpm plugin:prepare`. It generates the plugin and client configuration under `.tools/agent-plugin/`. Use `pnpm plugin:prepare --codex` to register with an installed Codex CLI. For another service port, pass `--api-url http://127.0.0.1:18083`. MCP uses local stdio, and its saved reports are available in the web workbench when both use the same service. See the [MCP setup and provider guide](docs/v2.0-user-guide.md).
 
-The upstream engine is **official oasdiff 1.35.0**, pinned and attributed. Native rules, caller evidence, test orchestration, persistence and MCP access are ContractGuard components. See [capability boundaries](docs/oasdiff-capabilities.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+Try `contractguard_run_cegar` with the prompt below. Use `contractguard_get_cegar_run` to inspect saved rounds and patches, or `contractguard_export_cegar_run` for the full report.
 
-## Documentation and verification
+> Run the ContractGuard preset `preset-nested-nullable` in symbolic mode. Show the first counterexample, the result of each verification gate, and the final diff. Leave the source files untouched.
 
-| Topic | Reference |
-| --- | --- |
-| Installation, demo, project registration, AI and MCP | [2.0 user guide](docs/v2.0-user-guide.md) |
-| Release and upgrade | [English](docs/releases/v2.0.0.en.md) · [中文](docs/releases/v2.0.0.zh-CN.md) · [Changelog](CHANGELOG.md) |
-| Integration and development | [HTTP API](docs/api-reference.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md) |
-| Rules and implementation limits | [Native rules](docs/compatibility-rules.md) · [Caller migration](docs/v1.7-caller-migration.md) · [Project runner](docs/v1.8-project-agent.md) |
-| Evidence | [2.0 verification](docs/v2.0-verification.md) · [Verification history](docs/verification.md) · [Public-project benchmark](docs/v1.8-benchmark.md) · [Prior real DeepSeek acceptance](docs/v1.8-deepseek-acceptance.md) |
-| Neuro-Symbolic CEGAR Agent & Benchmark | [CEGAR Architecture](docs/CEGAR_AGENT_ARCHITECTURE.md) · [ContractBench Report](benchmarks/contractbench/REPORT.md) |
-| Deliverables | [Delivery checklist](docs/delivery-checklist.md) |
+**Workflow** review and **symbolic** repair run locally. Optional model-backed modes and AI report explanations use a configured provider such as DeepSeek. API keys stay in the service process. See [provider configuration](docs/v2.0-user-guide.md#5-配置-deepseek).
 
-`pnpm check` runs builds, type checks, tests and cross-entry regressions. Live DeepSeek acceptance is opt-in, outside the default model-free suite. Historical evidence is labelled by the version actually tested.
+## Scope and documentation
 
-OpenAPI describes HTTP API paths, parameters, requests and responses. Official specifications: [overview](https://spec.openapis.org/oas/), [3.0.4](https://spec.openapis.org/oas/v3.0.4.html), [3.1.2](https://spec.openapis.org/oas/v3.1.2.html).
+- Contract review resolves supported local references and reports coverage gaps. See [compatibility rules](docs/compatibility-rules.md).
+- Bounded AST replay interprets supplied TypeScript with response fixtures. Registered project tests and CEGAR verification execute code in temporary copies. Use trusted code and dependencies. CEGAR intercepts supported HTTP transports in Node, and process isolation is at the Node level. See [caller replay](docs/v1.7-caller-migration.md) and [CEGAR verifier details](docs/CEGAR_AGENT_ARCHITECTURE.md).
+- `pnpm check` runs build, type checks, tests, and regressions. See [2.0 verification](docs/v2.0-verification.md), the [HTTP API](docs/api-reference.md), the [developer guide](docs/development.md), and the [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). Third-party components retain their own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md), including the pinned official oasdiff 1.35.0.
