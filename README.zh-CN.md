@@ -25,12 +25,20 @@ ContractGuard 是本地运行的 OpenAPI 3.0/3.1 兼容性审查工作台。它�
 git clone https://github.com/Reizen721/ContractGuard.git
 cd ContractGuard
 pnpm install --frozen-lockfile
-pnpm engine:install
 pnpm build
 pnpm contractguard cegar --preset preset-nested-nullable
 ```
 
-示例把订单字段 `reviewerName` 迁移到 `reviewer.name`，并允许 `reviewer` 为空。第一轮补丁通过已有测试，但遇到 `reviewer: null` 便报错。第二轮加入空值保护，通过全部四项检查。报告会展示反例和通过验证的 diff，原始契约的发布门禁仍为 `blocked`。
+这个预设使用 ContractGuard 原生引擎，以符号模式运行。示例把订单字段 `reviewerName` 迁移到 `reviewer.name`，并允许 `reviewer` 为 `null`。
+
+| 修复轮次 | 报告中的结果 |
+| --- | --- |
+| 第 1 轮 | 已有单元测试通过。生成的 `reviewer: null` 输入触发 `TypeError`。 |
+| 第 2 轮 | 加入空值保护后，调用方能处理该输入。四项检查全部通过，补丁标记为 `verified`。 |
+
+调用方补丁通过验证后，命令返回退出码 **0**。原始 API 契约的发布门禁仍为 `blocked`。
+
+## 打开网页工作台
 
 运行 `pnpm start` 后，打开 [127.0.0.1:8080](http://127.0.0.1:8080)。进入 **自修复 Agent** 可运行同一预设，使用页面上的语言按钮可在简体中文和英文之间切换。Windows 下也可运行 `.\start-contractguard.bat --install --no-ai`，一次完成依赖和固定版本 oasdiff 的安装、构建与启动。
 
@@ -50,7 +58,13 @@ pnpm contractguard review-project orders-migration --registry fixtures/project-t
 | 候选 | 1 项通过，1 项失败 |
 | 补丁 | 2 项通过 |
 
-在网页中体验时，将 `CONTRACTGUARD_PROJECT_CONFIG` 设为 `fixtures/project-tests/demo-registry.json` 后重启服务。Windows 可用 `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai`。在 **Agent 审查**中选择 `orders-migration`，以 **Workflow** 模式运行。参见[项目注册说明](docs/v1.8-project-agent.md)。
+如需在网页中运行此示例，先用 `pnpm engine:install` 安装固定版本的引擎，再停止已有服务并加载示例注册表。macOS 或 Linux 用户在仓库根目录运行以下命令。
+
+```bash
+CONTRACTGUARD_PROJECT_CONFIG="$PWD/fixtures/project-tests/demo-registry.json" pnpm start
+```
+
+Windows 用户在仓库根目录运行 `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai`。在 **Agent 审查**中选择已注册项目 `orders-migration`，以 **Workflow** 模式运行。参见[项目注册说明](docs/v1.8-project-agent.md)。
 
 ## 调用方补丁如何验证
 
@@ -65,7 +79,7 @@ pnpm contractguard review-project orders-migration --registry fixtures/project-t
 
 补丁以 diff 形式供审阅。验证结论适用于所提供的文件、测试和生成的输入。即使调用方补丁通过验证，报告仍保留原始契约的发布判定。
 
-用 `pnpm benchmark:cegar` 可复现内置 ContractBench 的 24 个用例。参见[基准报告](benchmarks/contractbench/REPORT.md)与 [CEGAR 架构](docs/CEGAR_AGENT_ARCHITECTURE.md)。
+在内置的 ContractBench 评估中，22 个回归用例有 14 个在首轮通过补丁验证，22 个均在四轮内通过。评估还包含 2 个对照用例。用 `pnpm benchmark:cegar` 可复现评估。参见[基准报告](benchmarks/contractbench/REPORT.md)与 [CEGAR 架构](docs/CEGAR_AGENT_ARCHITECTURE.md)。
 
 ## 命令行与 CI
 
@@ -74,7 +88,7 @@ pnpm demo
 pnpm contractguard compare fixtures/petstore-v1.yaml fixtures/petstore-v2-breaking.yaml --format markdown --output contractguard-report.md --fail-on breaking
 ```
 
-上述 CI 命令发现破坏性变更时会返回退出码 **2**。本地多文件契约可加 `--bundle`，需要组合两个契约引擎时可使用 `agent` 命令。参见 [GitHub Actions 示例](examples/github-actions-contractguard.yml)与[引擎能力说明](docs/oasdiff-capabilities.md)。
+使用 `--fail-on breaking` 时，`compare` 发现破坏性变更返回退出码 **2**，未达到该阈值返回 **0**，命令或处理出错返回 **1**。本地多文件契约可加 `--bundle`。如需结合两个契约引擎，先用 `pnpm engine:install` 安装 oasdiff，再使用 `agent` 命令。参见 [GitHub Actions 示例](examples/github-actions-contractguard.yml)与[引擎能力说明](docs/oasdiff-capabilities.md)。
 
 ## 通过 MCP 接入编程 Agent
 

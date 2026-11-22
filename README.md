@@ -25,14 +25,22 @@ Use **Node.js 22.13+** and **pnpm 11.19.0**. Install pnpm with `npm install --gl
 git clone https://github.com/Reizen721/ContractGuard.git
 cd ContractGuard
 pnpm install --frozen-lockfile
-pnpm engine:install
 pnpm build
 pnpm contractguard cegar --preset preset-nested-nullable
 ```
 
-The preset changes a flat order field from `reviewerName` to `reviewer.name` and allows `reviewer` to be null. The first patch passes the existing test but crashes on `reviewer: null`. The second round adds a null guard and passes all four checks. The report shows the counterexample and the verified diff. The original contract release gate stays `blocked`.
+This preset uses ContractGuard's native engine and runs in symbolic mode. It moves `reviewerName` to `reviewer.name` and allows `reviewer` to be null.
 
-To run the web workbench, use `pnpm start` and open [127.0.0.1:8080](http://127.0.0.1:8080). Choose **Self-Repair Agent** to run the same preset. Use the language switcher to change between English and Simplified Chinese. On Windows, `.\start-contractguard.bat --install --no-ai` installs dependencies and the pinned oasdiff binary, builds the project, and starts the service.
+| Repair round | What the report shows |
+| --- | --- |
+| 1 | The existing unit test passes. The generated `reviewer: null` input raises a `TypeError`. |
+| 2 | A null guard lets the caller handle that input. All four checks pass and the diff is marked `verified`. |
+
+The command exits with code **0** for the verified caller patch. The original API release gate remains `blocked`.
+
+## Open the web workbench
+
+Run `pnpm start` and open [127.0.0.1:8080](http://127.0.0.1:8080). Choose **Self-Repair Agent** to run the same preset. Use the language switcher to change between English and Simplified Chinese. On Windows, `.\start-contractguard.bat --install --no-ai` installs dependencies and the pinned oasdiff binary, builds the project, and starts the service.
 
 ![ContractGuard web workbench with baseline and candidate OpenAPI inputs](docs/assets/v2.0-workbench.png)
 
@@ -50,7 +58,13 @@ pnpm contractguard review-project orders-migration --registry fixtures/project-t
 | Candidate | 1 passed, 1 failed |
 | Patched | 2 passed |
 
-To run this in the browser, restart the service with `CONTRACTGUARD_PROJECT_CONFIG` set to `fixtures/project-tests/demo-registry.json`. On Windows, use `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai`. Open **Agent Review**, select `orders-migration`, and run in **Workflow** mode. See the [project registration guide](docs/v1.8-project-agent.md).
+For a browser review, install the pinned engine with `pnpm engine:install`, stop the running service, and restart it with the demo registry. Run from the repository root on macOS or Linux.
+
+```bash
+CONTRACTGUARD_PROJECT_CONFIG="$PWD/fixtures/project-tests/demo-registry.json" pnpm start
+```
+
+On Windows, run `.\start-contractguard.bat --projects .\fixtures\project-tests\demo-registry.json --no-ai` from the repository root. In **Agent Review**, select the registered project `orders-migration` and run in **Workflow** mode. See the [project registration guide](docs/v1.8-project-agent.md).
 
 ## How caller repair is verified
 
@@ -65,7 +79,7 @@ Counterexample-guided abstraction refinement (CEGAR) follows affected fields thr
 
 Patches are returned as diffs for review. Verification applies to the supplied files, tests, and generated inputs. The provider's original release verdict remains visible even when a caller patch passes.
 
-Reproduce the included 24-case ContractBench evaluation with `pnpm benchmark:cegar`. See the [benchmark report](benchmarks/contractbench/REPORT.md) and [CEGAR architecture](docs/CEGAR_AGENT_ARCHITECTURE.md).
+In the included ContractBench evaluation, 14 of 22 regression cases had a verified patch in the first round and 22 of 22 within four rounds. The suite also includes two control cases. Run `pnpm benchmark:cegar` to reproduce the evaluation. See the [benchmark report](benchmarks/contractbench/REPORT.md) and [CEGAR architecture](docs/CEGAR_AGENT_ARCHITECTURE.md).
 
 ## CLI and CI
 
@@ -74,7 +88,7 @@ pnpm demo
 pnpm contractguard compare fixtures/petstore-v1.yaml fixtures/petstore-v2-breaking.yaml --format markdown --output contractguard-report.md --fail-on breaking
 ```
 
-The CI example exits with code **2** when it finds breaking changes. Use `--bundle` for local multi-file contracts or the `agent` command for a review that combines both contract engines. See the [GitHub Actions example](examples/github-actions-contractguard.yml) and [engine capabilities](docs/oasdiff-capabilities.md).
+With `--fail-on breaking`, `compare` exits with code **2** when it finds breaking changes, **0** when the threshold is not reached, and **1** on a command or processing error. Use `--bundle` for local multi-file contracts. To combine both contract engines, install oasdiff with `pnpm engine:install` and use `agent`. See the [GitHub Actions example](examples/github-actions-contractguard.yml) and [engine capabilities](docs/oasdiff-capabilities.md).
 
 ## Connect a coding agent over MCP
 
